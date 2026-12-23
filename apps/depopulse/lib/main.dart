@@ -1217,6 +1217,7 @@ class _ReportsState extends State<Reports> {
         const Text(
           'Сверх нормы не означает подтверждённые сверхурочные: их доплата автоматически не включена. Праздники РФ учитываются по датам; перенос выходного сам по себе не даёт праздничной доплаты.\n\nНДФЛ — оценка общей базы резидента РФ без вычетов и иных удержаний. Точная зарплата зависит от табеля и правил работодателя. Полной проверки РТО пока нет.',
         ),
+        if(p!=null) ...restWarnings(widget.schedule.data.entries,widget.month,p,includePlan:plan).map((w)=>Padding(padding:const EdgeInsets.only(top:12),child:Text(w))),
         if (plan)
           const Padding(
             padding: EdgeInsets.only(top: 16),

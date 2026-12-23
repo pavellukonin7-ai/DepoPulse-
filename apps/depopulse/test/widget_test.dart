@@ -6,7 +6,7 @@ import 'package:depopulse/main.dart';
 import 'package:depopulse/repository.dart';
 
 void main(){
- testWidgets('empty calendar opens template, saves plan and edits it', (tester)async{
+ testWidgets('empty calendar opens template, saves plan', (tester)async{
   SharedPreferences.setMockInitialValues({});final s=await Schedule.load();
   await tester.pumpWidget(DepoApp(schedule:s));await tester.pumpAndSettle();
   expect(find.text('Добавить'),findsOneWidget);await tester.tap(find.text('Добавить'));await tester.pumpAndSettle();

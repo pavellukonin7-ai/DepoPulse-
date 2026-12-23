@@ -347,3 +347,15 @@ class Archive {
     );
   }
 }
+
+List<String> restWarnings(Iterable<Entry> entries,String month,Profile p,{bool includePlan=false}) {
+  final sorted=entries.where((e)=>includePlan||!e.planned).toList()..sort((a,b)=>a.start.compareTo(b.start));
+  final begin=wall('$month-01'),end=DateTime.utc(begin.year,begin.month+1);
+  final warnings=<String>[];
+  for(var i=0;i<sorted.length;i++){
+    final e=sorted[i];if(!e.start.isBefore(end)||!e.end.isAfter(begin))continue;
+    if(p.number('max_shift')>0&&e.end.difference(e.start).inMinutes*100>p.number('max_shift')*60){warnings.add('${dayKey(e.start)}: явка–сдача дольше личного порога ${p.values['max_shift']} ч.');}
+    if(i>0&&p.number('min_rest')>0&&e.start.difference(sorted[i-1].end).inMinutes*100<p.number('min_rest')*60){warnings.add('${dayKey(e.start)}: межсменный интервал меньше личного порога ${p.values['min_rest']} ч.');}
+  }
+  return warnings;
+}

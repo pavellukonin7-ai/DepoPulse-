@@ -235,3 +235,24 @@ async def test_calendar_navigation_does_not_change_profile(app):
     assert (await store.user(1))["active_month"] == "2026-01"
     await h.click("day:2026-02-01")
     assert "Смен пока нет" in h.text
+
+
+async def test_backup_exports_only_owner_all_months_and_preserves_breaks(app):
+    import json
+
+    from depopulse.domain import parse_shift
+
+    h, store = app
+    await store.save_profile(1, "2026-01", 3, Settings(rate="350", norm="168", extra_holidays=["2026-01-09"]))
+    await store.save_profile(1, "2026-02", 3, Settings(rate="360", norm="152"))
+    await store.save_profile(2, "2026-01", 5, Settings(rate="900", norm="100"))
+    await store.add(1, parse_shift("09.01.2026 20:00 - 08:00 | Ночная | перерыв 23:00-23:15 | перерыв 04:00-04:15", 2026))
+    await store.add(2, parse_shift("09.01.2026 08:00 - 12:00", 2026))
+    await h.send("/backup")
+    doc = next(c.document for c in h.session.calls if isinstance(c, SendDocument))
+    data = json.loads(doc.data)
+    assert data["format"] == "depopulse" and data["version"] == 2
+    assert set(data["profiles"]) == {"2026-01", "2026-02"}
+    assert data["profiles"]["2026-01"]["extra_holidays"] == ["2026-01-09"]
+    assert len(data["entries"]) == 1 and len(data["entries"][0]["breaks"]) == 2
+    assert data["offset"] == 3

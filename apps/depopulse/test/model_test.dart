@@ -32,4 +32,11 @@ void main(){
   final b=Archive.decode(a.encode());expect(b.entries.single.breaks.length,1);expect(b.profiles['2026-01']!.number('rate'),35000);
   expect(()=>Archive.decode('{"version":99}'),throwsFormatException);
  });
+ test('rest reminders use actual shifts and include previous month',(){
+  final p=Profile({'min_rest':'16','max_shift':'10'});
+  final a=Entry(id:'a',start:wall('2026-01-31T20:00'),end:wall('2026-02-01T08:00'));
+  final b=Entry(id:'b',start:wall('2026-02-01T16:00'),end:wall('2026-02-02T04:00'),planned:true);
+  expect(restWarnings([a,b],'2026-02',p).length,1);
+  expect(restWarnings([a,b],'2026-02',p,includePlan:true).length,3);
+ });
 }
