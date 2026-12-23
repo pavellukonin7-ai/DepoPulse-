@@ -1,0 +1,69 @@
+name: iPhone simulator preview
+on:
+  push:
+    branches: [feature/calendar-mobile-v0.2]
+    paths: ['apps/depopulse/**', '.github/workflows/ios-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install verified Flutter SDK
+        run: |
+          python3 - <<'PY'
+          import urllib.request,json,platform,hashlib,subprocess,pathlib,os
+          data=json.load(urllib.request.urlopen('https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json'))
+          arch='arm64' if platform.machine()=='arm64' else 'x64'
+          release=next(x for x in data['releases'] if x['channel']=='stable' and x['version']=='3.50.4' and x.get('dart_sdk_arch','x64')==arch)
+          target=pathlib.Path(os.environ['RUNNER_TEMP'])/'flutter.zip'
+          urllib.request.urlretrieve(data['base_url']+'/'+release['archive'],target)
+          assert hashlib.file_digest(target.open('rb'),'sha256').hexdigest()==release['sha256']
+          subprocess.run(['unzip','-q',str(target),'-d',os.environ['RUNNER_TEMP']],check=True)
+          target.unlink()
+          with open(os.environ['GITHUB_PATH'],'a') as f:f.write(os.environ['RUNNER_TEMP']+'/flutter/bin\n')
+          PY
+      - name: Resolve and test
+        working-directory: apps/depopulse
+        run: |
+          flutter config --no-analytics
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Build iPhone Simulator application
+        working-directory: apps/depopulse
+        run: flutter build ios --simulator --debug
+      - name: Capture actual iPhone Simulator
+        run: |
+          mkdir -p ios-preview
+          python3 - <<'PY'
+          import subprocess,json,os,time,pathlib
+          data=json.loads(subprocess.check_output(['xcrun','simctl','list','devices','available','--json']))
+          devices=[d for k,v in sorted(data['devices'].items(),reverse=True) if 'iOS' in k for d in v if 'iPhone' in d['name']]
+          d=devices[0];uid=d['udid']
+          subprocess.run(['xcrun','simctl','boot',uid],check=False)
+          subprocess.run(['xcrun','simctl','bootstatus',uid,'-b'],check=True)
+          subprocess.run(['xcrun','simctl','install',uid,'apps/depopulse/build/ios/iphonesimulator/Runner.app'],check=True)
+          subprocess.run(['xcrun','simctl','ui',uid,'appearance','light'],check=True)
+          subprocess.run(['xcrun','simctl','launch',uid,'ru.logicpulse.depopulse'],check=True)
+          time.sleep(8)
+          subprocess.run(['xcrun','simctl','io',uid,'screenshot','ios-preview/iphone-light.png'],check=True)
+          subprocess.run(['xcrun','simctl','ui',uid,'appearance','dark'],check=True)
+          time.sleep(3)
+          subprocess.run(['xcrun','simctl','io',uid,'screenshot','ios-preview/iphone-dark.png'],check=True)
+          pathlib.Path('ios-preview/device.json').write_text(json.dumps({'device':d,'commit':os.environ['GITHUB_SHA'],'scope':'Simulator only; unsigned for physical iPhone'},indent=2))
+          PY
+          ditto -c -k --sequesterRsrc --keepParent apps/depopulse/build/ios/iphonesimulator/Runner.app ios-preview/DepoPulse-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: depopulse-iphone-simulator
+          path: ios-preview/
+          if-no-files-found: warn
+          retention-days: 14

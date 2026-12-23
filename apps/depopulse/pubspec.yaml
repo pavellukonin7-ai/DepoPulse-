@@ -1,0 +1,20 @@
+name: depopulse
+description: Личный календарь смен локомотивной бригады
+publish_to: none
+version: 0.2.0+2
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  shared_preferences: 2.5.3
+  share_plus: 10.1.4
+  file_selector: 1.0.3
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: 5.0.0
+flutter:
+  uses-material-design: true
