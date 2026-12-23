@@ -563,15 +563,15 @@ class _HomeState extends State<Home> {
                                         const SizedBox(height: 3),
                                         Text(
                                           clock(entry.start),
-                                          style: Theme.of(c)
-                                              .textTheme
-                                              .labelSmall,
+                                          style: Theme.of(
+                                            c,
+                                          ).textTheme.labelSmall,
                                         ),
                                         Text(
                                           clock(entry.end),
-                                          style: Theme.of(c)
-                                              .textTheme
-                                              .labelSmall,
+                                          style: Theme.of(
+                                            c,
+                                          ).textTheme.labelSmall,
                                         ),
                                         Text(
                                           entries.length > 1
@@ -579,9 +579,9 @@ class _HomeState extends State<Home> {
                                               : entry.planned
                                               ? 'План'
                                               : 'Факт',
-                                          style: Theme.of(c)
-                                              .textTheme
-                                              .labelSmall,
+                                          style: Theme.of(
+                                            c,
+                                          ).textTheme.labelSmall,
                                         ),
                                       ] else if (mark != null)
                                         Padding(
@@ -594,9 +594,9 @@ class _HomeState extends State<Home> {
                                                 : mark == 'Отпуск'
                                                 ? 'Отп'
                                                 : 'Бол',
-                                            style: Theme.of(c)
-                                                .textTheme
-                                                .labelSmall,
+                                            style: Theme.of(
+                                              c,
+                                            ).textTheme.labelSmall,
                                           ),
                                         ),
                                     ],
@@ -923,6 +923,7 @@ class _EntryEditorState extends State<EntryEditor> {
 
   DateTime at(int t) => day.add(Duration(minutes: t));
   Future<void> save() async {
+    if (saving) return;
     setState(() {
       saving = true;
       error = null;
@@ -977,7 +978,8 @@ class _EntryEditorState extends State<EntryEditor> {
   @override
   Widget build(BuildContext c) => PageFrame(
     title: widget.entry == null ? 'Добавить смену' : 'Изменить смену',
-    child: ListView(key:const ValueKey('entry-form'),
+    child: ListView(
+      key: const ValueKey('entry-form'),
       padding: const EdgeInsets.all(16),
       children: [
         ListTile(
@@ -1217,7 +1219,18 @@ class _ReportsState extends State<Reports> {
         const Text(
           'Сверх нормы не означает подтверждённые сверхурочные: их доплата автоматически не включена. Праздники РФ учитываются по датам; перенос выходного сам по себе не даёт праздничной доплаты.\n\nНДФЛ — оценка общей базы резидента РФ без вычетов и иных удержаний. Точная зарплата зависит от табеля и правил работодателя. Полной проверки РТО пока нет.',
         ),
-        if(p!=null) ...restWarnings(widget.schedule.data.entries,widget.month,p,includePlan:plan).map((w)=>Padding(padding:const EdgeInsets.only(top:12),child:Text(w))),
+        if (p != null)
+          ...restWarnings(
+            widget.schedule.data.entries,
+            widget.month,
+            p,
+            includePlan: plan,
+          ).map(
+            (w) => Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(w),
+            ),
+          ),
         if (plan)
           const Padding(
             padding: EdgeInsets.only(top: 16),
@@ -1450,6 +1463,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
   }
 
   Future<void> save() async {
+    if (saving) return;
     setState(() {
       saving = true;
       error = null;
