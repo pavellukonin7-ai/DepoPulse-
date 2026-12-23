@@ -1,8 +1,9 @@
 import asyncio
+import json
 import logging
 import os
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 from aiogram import BaseMiddleware, Bot, Dispatcher, F, Router
@@ -22,16 +23,18 @@ from aiogram.types import (
 )
 from dotenv import load_dotenv
 
+from .calendar_ui import TEMPLATES, calendar_markup, template_markup
 from .domain import Settings, clock_now, count, hours, number, parse_shift, set_setting
 from .reports import export_csv, shift_line, summary
 from .store import Store
 
 MENU = ReplyKeyboardMarkup(
     keyboard=[
-        [KeyboardButton(text="Добавить смену"), KeyboardButton(text="Итог за месяц")],
-        [KeyboardButton(text="Список смен"), KeyboardButton(text="Прогноз")],
-        [KeyboardButton(text="Профиль"), KeyboardButton(text="Экспорт CSV")],
-        [KeyboardButton(text="Помощь"), KeyboardButton(text="Отмена")],
+        [KeyboardButton(text="Календарь"), KeyboardButton(text="Добавить смену")],
+        [KeyboardButton(text="Итог за месяц"), KeyboardButton(text="Прогноз")],
+        [KeyboardButton(text="Список смен"), KeyboardButton(text="Экспорт CSV")],
+        [KeyboardButton(text="Профиль"), KeyboardButton(text="Помощь")],
+        [KeyboardButton(text="Отмена")],
     ],
     resize_keyboard=True,
 )
@@ -48,6 +51,8 @@ SHIFT_HELP = (
 
 HELP = (
     "DepoPulse — калькулятор явок и переработок\n\n"
+    "/calendar — календарь и быстрый ввод смен\n"
+    "/backup — JSON для переноса в приложение Android/iPhone\n"
     "/profile — создать/изменить профиль выбранного месяца\n"
     "/month ГГГГ-ММ — выбрать месяц\n"
     "/shift ДД.ММ.ГГГГ ЧЧ:ММ - ЧЧ:ММ | Тип — факт\n"
@@ -132,10 +137,12 @@ def make_router(store: Store, allowed: set[int] | None = None) -> Router:
             + (
                 f"Выбран месяц: {user['active_month']}. /month ГГГГ-ММ — сменить."
                 if user
-                else "Начните с кнопки «Профиль»."
+                else "Откройте «Календарь». Для расчёта оплаты заполните «Профиль»."
             ),
             reply_markup=MENU,
         )
+        if user:
+            await show_calendar(message, message.from_user.id, user["active_month"])
 
     @router.message(Command("help"))
     @router.message(F.text == "Помощь")
@@ -262,7 +269,8 @@ def make_router(store: Store, allowed: set[int] | None = None) -> Router:
         else:
             await state.update_data(planned=planned)
             await state.set_state(Form.shift)
-            await message.answer(("Плановая смена\n" if planned else "Фактическая смена\n") + SHIFT_HELP)
+            await message.answer("Выберите день и шаблон. Можно также отправить полную запись:\n" + SHIFT_HELP)
+            await show_calendar(message, message.from_user.id, user["active_month"])
 
     async def save_shift(message: Message, text: str, user: dict, settings: Settings, planned: bool):
         if len(text) > 600:
@@ -289,8 +297,129 @@ def make_router(store: Store, allowed: set[int] | None = None) -> Router:
     async def shift_input(message: Message, state: FSMContext):
         user, settings = await context(store, message.from_user.id)
         data = await state.get_data()
-        await save_shift(message, message.text, user, settings, data.get("planned", False))
+        text = message.text
+        if data.get("quick_day") and re.match(r"^\d{2}:\d{2}", text):
+            day = date.fromisoformat(data["quick_day"])
+            text = day.strftime("%d.%m.%Y ") + text
+        await save_shift(message, text, user, settings, data.get("planned", False))
         await state.clear()
+
+    async def show_calendar(target: Message, uid: int, month: str, edit=False):
+        user = await store.user(uid)
+        today = clock_now(user["offset"] if user else 3).date()
+        shifts = await store.shifts(uid, month)
+        text = "Выберите день. • — начало смены, [число] — сегодня.\nФакт и план сохраняются отдельно."
+        markup = calendar_markup(month, shifts, today)
+        if edit:
+            await target.edit_text(text, reply_markup=markup)
+        else:
+            await target.answer(text, reply_markup=markup)
+
+    @router.message(Command("calendar"))
+    @router.message(F.text == "Календарь")
+    async def open_calendar(message: Message, state: FSMContext):
+        await state.clear()
+        user = await store.user(message.from_user.id)
+        await show_calendar(
+            message, message.from_user.id, user["active_month"] if user else clock_now(3).strftime("%Y-%m")
+        )
+
+    @router.callback_query(F.data.startswith("cal:"))
+    async def navigate_calendar(callback: CallbackQuery, state: FSMContext):
+        month = callback.data[4:]
+        if month == "noop":
+            await callback.answer()
+            return
+        await state.clear()
+        await callback.answer()
+        await show_calendar(callback.message, callback.from_user.id, month, edit=True)
+
+    @router.callback_query(F.data.startswith("day:"))
+    async def select_day(callback: CallbackQuery, state: FSMContext):
+        day = date.fromisoformat(callback.data[4:])
+        # Calendar bounds are validated before any state or database changes.
+        from .domain import month_bounds
+
+        month_bounds(day.strftime("%Y-%m"))
+        await state.clear()
+        shifts = [
+            s
+            for s in await store.shifts(callback.from_user.id, day.strftime("%Y-%m"))
+            if s.start.date() <= day <= (s.end - timedelta(minutes=1)).date()
+        ]
+        lines = [day.strftime("%d.%m.%Y"), *[shift_line(s) for s in shifts]]
+        if not shifts:
+            lines.append("Смен пока нет.")
+        lines.append("Выберите шаблон или введите свои часы. Это ещё не сохранение.")
+        await callback.answer()
+        await callback.message.edit_text("\n\n".join(lines)[:3500], reply_markup=template_markup(day))
+
+    @router.callback_query(F.data.startswith("tpl:"))
+    async def choose_template(callback: CallbackQuery, state: FSMContext):
+        _, key, template = callback.data.split(":")
+        day = date.fromisoformat(key)
+        user, _ = await context(store, callback.from_user.id)
+        # Selecting a date makes its month the reporting month only after explicit input begins.
+        await store.select_month(callback.from_user.id, key[:7])
+        if not await store.settings(callback.from_user.id, key[:7]):
+            raise ValueError(f"Для {key[:7]} заполните /profile. Настройки прошлых месяцев сохранены.")
+        await state.clear()
+        await state.update_data(quick_day=key, template=template)
+        await callback.answer()
+        await callback.message.edit_text(
+            day.strftime("%d.%m.%Y") + " · выберите вид записи",
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [InlineKeyboardButton(text="Факт · завершённая смена", callback_data="quick:fact")],
+                    [InlineKeyboardButton(text="План · будущая смена", callback_data="quick:plan")],
+                    [InlineKeyboardButton(text="Назад", callback_data=f"day:{key}")],
+                ]
+            ),
+        )
+
+    @router.callback_query(F.data.in_({"quick:fact", "quick:plan"}))
+    async def quick_mode(callback: CallbackQuery, state: FSMContext):
+        data = await state.get_data()
+        if not data.get("quick_day"):
+            raise ValueError("Выбор устарел. Откройте /calendar заново.")
+        planned = callback.data == "quick:plan"
+        await state.update_data(planned=planned)
+        await callback.answer()
+        if data["template"] == "custom":
+            await state.set_state(Form.shift)
+            await callback.message.edit_text(
+                f"{data['quick_day']} · {'План' if planned else 'Факт'}\n"
+                "Отправьте только часы: 04:30 - 16:15 | Поездная работа\n"
+                "Через полночь: 20:00 - 08:00. Перерыв: | перерыв 01:00-01:30\n/cancel — отменить."
+            )
+            return
+        if data["template"] not in TEMPLATES:
+            raise ValueError("Шаблон не найден. Откройте /calendar.")
+        _, text = TEMPLATES[data["template"]]
+        full = date.fromisoformat(data["quick_day"]).strftime("%d.%m.%Y ") + text
+        await state.update_data(quick_text=full)
+        await callback.message.edit_text(
+            f"{'План' if planned else 'Факт'}\n{full}\nПроверьте часы перед сохранением. Для других часов выберите «Назад» → «Свои часы».",
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [InlineKeyboardButton(text="Сохранить смену", callback_data="quick:save")],
+                    [InlineKeyboardButton(text="Назад", callback_data=f"day:{data['quick_day']}")],
+                ]
+            ),
+        )
+
+    @router.callback_query(F.data == "quick:save")
+    async def quick_save(callback: CallbackQuery, state: FSMContext):
+        data = await state.get_data()
+        if not data.get("quick_text"):
+            raise ValueError("Выбор устарел. Откройте /calendar заново.")
+        user, settings = await context(store, callback.from_user.id)
+        # callback.message.from_user is the bot; use the authenticated callback owner.
+        message = callback.message.model_copy(update={"from_user": callback.from_user}).as_(callback.bot)
+        await save_shift(message, data["quick_text"], user, settings, data["planned"])
+        await state.clear()
+        await callback.answer("Сохранено")
+        await callback.message.edit_text("Смена сохранена. Открыть /calendar.")
 
     @router.message(Command("set"))
     async def settings_handler(message: Message, state: FSMContext, command: CommandObject):
@@ -409,6 +538,39 @@ def make_router(store: Store, allowed: set[int] | None = None) -> Router:
             caption="Факт и план отмечены отдельно. Минуты приведены только за выбранный месяц.",
         )
 
+    @router.message(Command("backup"))
+    async def backup(message: Message, state: FSMContext):
+        await state.clear()
+        user = await store.user(message.from_user.id)
+        if not user:
+            raise ValueError("Сначала заполните /profile.")
+        shifts = await store.shifts(message.from_user.id)
+        data = {
+            "format": "depopulse",
+            "version": 2,
+            "offset": user["offset"],
+            "profiles": await store.profiles(message.from_user.id),
+            "marks": {},
+            "entries": [
+                {
+                    "id": f"telegram-{s.id}",
+                    "start": s.start.isoformat(),
+                    "end": s.end.isoformat(),
+                    "kind": s.kind,
+                    "breaks": [[a.isoformat(), b.isoformat()] for a, b in s.breaks],
+                    "planned": s.planned,
+                    "color": 1 if s.start.hour >= 20 else 0,
+                    "note": "",
+                }
+                for s in shifts
+            ],
+        }
+        await message.answer_document(
+            BufferedInputFile(json.dumps(data, ensure_ascii=False).encode(), filename="DepoPulse_backup.json"),
+            caption="Ваши смены и месячные настройки для импорта в приложение DepoPulse. "
+            "Файл содержит личные данные и тарифы. Храните его у себя. Импорт заменяет график приложения после подтверждения.",
+        )
+
     @router.message(StateFilter(None))
     async def unknown(message: Message):
         await message.answer("Выберите кнопку меню или /help.", reply_markup=MENU)
@@ -461,6 +623,7 @@ async def main():
                 for c, d in [
                     ("start", "Главное меню"),
                     ("profile", "Профиль месяца"),
+                    ("calendar", "Календарь смен"),
                     ("shift", "Добавить смену"),
                     ("summary", "Итог месяца"),
                     ("plan", "Плановая смена"),
@@ -468,6 +631,7 @@ async def main():
                     ("list", "Список смен"),
                     ("month", "Выбрать месяц"),
                     ("export", "Экспорт CSV"),
+                    ("backup", "Перенести график в приложение"),
                     ("help", "Настройки и помощь"),
                     ("cancel", "Отмена ввода"),
                 ]
