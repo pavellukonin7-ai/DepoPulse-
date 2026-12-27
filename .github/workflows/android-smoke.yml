@@ -35,8 +35,19 @@ jobs:
       - name: Build Android APK
         working-directory: apps/depopulse
         run: flutter build apk --debug --target-platform android-arm64,android-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: depopulse-android-test-apk
+          path: apps/depopulse/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Prepare disposable emulator
         run: |
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK path is missing}}"
+          sdkmanager_path=$(find "$sdk_root/cmdline-tools" -type f -path '*/bin/sdkmanager' -print -quit)
+          test -n "$sdkmanager_path"
+          export PATH="$(dirname "$sdkmanager_path"):$sdk_root/platform-tools:$sdk_root/emulator:$PATH"
+          printf '%s\n' "$(dirname "$sdkmanager_path")" "$sdk_root/platform-tools" "$sdk_root/emulator" >> "$GITHUB_PATH"
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
           sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
