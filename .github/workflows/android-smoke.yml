@@ -25,14 +25,16 @@ jobs:
           java-version: '21'
       - name: Install verified Flutter SDK
         run: python3 scripts/ci/install_flutter.py
-      - name: Analyze, test and build
+      - name: Analyze and test
         working-directory: apps/depopulse
         run: |
           flutter config --no-analytics
           flutter pub get
           flutter analyze
           flutter test
-          flutter build apk --debug --target-platform android-arm64,android-x64
+      - name: Build Android APK
+        working-directory: apps/depopulse
+        run: flutter build apk --debug --target-platform android-arm64,android-x64
       - name: Prepare disposable emulator
         run: |
           test -e /dev/kvm

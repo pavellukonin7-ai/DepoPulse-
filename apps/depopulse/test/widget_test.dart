@@ -57,6 +57,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   testWidgets('day opens existing shift and edit form immediately', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

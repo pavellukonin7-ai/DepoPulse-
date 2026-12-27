@@ -662,17 +662,23 @@ class _HomeState extends State<Home> {
                                       ),
                                       if (entry != null) ...[
                                         const SizedBox(height: 3),
-                                        Text(
-                                          clock(entry.start),
-                                          style: Theme.of(
-                                            c,
-                                          ).textTheme.labelSmall,
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            clock(entry.start),
+                                            maxLines: 1,
+                                            softWrap: false,
+                                            style: Theme.of(c).textTheme.labelSmall,
+                                          ),
                                         ),
-                                        Text(
-                                          clock(entry.end),
-                                          style: Theme.of(
-                                            c,
-                                          ).textTheme.labelSmall,
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            clock(entry.end),
+                                            maxLines: 1,
+                                            softWrap: false,
+                                            style: Theme.of(c).textTheme.labelSmall,
+                                          ),
                                         ),
                                         Text(
                                           entries.length > 1
@@ -680,6 +686,9 @@ class _HomeState extends State<Home> {
                                               : entry.planned
                                               ? 'План'
                                               : 'Факт',
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          overflow: TextOverflow.ellipsis,
                                           style: Theme.of(
                                             c,
                                           ).textTheme.labelSmall,
