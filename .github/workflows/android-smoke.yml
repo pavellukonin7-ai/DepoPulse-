@@ -48,11 +48,18 @@ jobs:
           test -n "$sdkmanager_path"
           export PATH="$(dirname "$sdkmanager_path"):$sdk_root/platform-tools:$sdk_root/emulator:$PATH"
           printf '%s\n' "$(dirname "$sdkmanager_path")" "$sdk_root/platform-tools" "$sdk_root/emulator" >> "$GITHUB_PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/depopulse-android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf '%s\n' "ANDROID_USER_HOME=$ANDROID_USER_HOME" "ANDROID_EMULATOR_HOME=$ANDROID_EMULATOR_HOME" "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
           sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
-          echo no | avdmanager create avd --name depopulse-ci --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 --force
-          "$ANDROID_HOME/emulator/emulator" -avd depopulse-ci -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          echo no | avdmanager create avd --name depopulse-ci --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 --force --path "$ANDROID_AVD_HOME/depopulse-ci.avd"
+          "$sdk_root/emulator/emulator" -list-avds | python3 -c 'import sys; assert "depopulse-ci" in sys.stdin.read().splitlines(), "AVD registration failed"'
+          nohup "$sdk_root/emulator/emulator" -avd depopulse-ci -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
       - name: Exercise installed Android application
         run: python3 scripts/ci/android_smoke.py
       - uses: actions/upload-artifact@v4

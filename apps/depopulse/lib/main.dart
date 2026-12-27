@@ -463,23 +463,29 @@ class _HomeState extends State<Home> {
       bottomNavigationBar: expanded
           ? null
           : isIOS
-          ? CupertinoTabBar(
-              currentIndex: tab,
-              onTap: (i) => setState(() => tab = i),
-              items: const [
-                BottomNavigationBarItem(
-                  icon: Icon(CupertinoIcons.calendar),
-                  label: 'Календарь',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(CupertinoIcons.chart_bar),
-                  label: 'Итоги',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(CupertinoIcons.person),
-                  label: 'Профиль',
-                ),
-              ],
+          ? MediaQuery(
+              data: MediaQuery.of(c).copyWith(
+                textScaler: MediaQuery.textScalerOf(c).clamp(maxScaleFactor: 1.3),
+              ),
+              child: CupertinoTabBar(
+                height: 64,
+                currentIndex: tab,
+                onTap: (i) => setState(() => tab = i),
+                items: const [
+                  BottomNavigationBarItem(
+                    icon: Icon(Icons.calendar_month_outlined),
+                    label: 'Календарь',
+                  ),
+                  BottomNavigationBarItem(
+                    icon: Icon(Icons.bar_chart_outlined),
+                    label: 'Итоги',
+                  ),
+                  BottomNavigationBarItem(
+                    icon: Icon(Icons.person_outline),
+                    label: 'Профиль',
+                  ),
+                ],
+              ),
             )
           : NavigationBar(
               selectedIndex: tab,
@@ -556,7 +562,7 @@ class _HomeState extends State<Home> {
           ),
         LayoutBuilder(
           builder: (c, constraints) {
-            final width = math.max(342.0, constraints.maxWidth);
+            final width = math.max(342.0 * math.max(1.0, scale / 1.3), constraints.maxWidth);
             return SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: SizedBox(
