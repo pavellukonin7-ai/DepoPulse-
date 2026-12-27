@@ -1,0 +1,53 @@
+name: Android build and emulator preview
+on:
+  push:
+    branches: [feature/calendar-mobile-v0.2]
+    paths: ['apps/depopulse/**', 'scripts/ci/**', '.github/workflows/android-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-preview-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  NO_GCE_CHECK: 'true'
+  AWS_EC2_METADATA_DISABLED: 'true'
+  GCE_METADATA_DISABLED: 'true'
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install verified Flutter SDK
+        run: python3 scripts/ci/install_flutter.py
+      - name: Analyze, test and build
+        working-directory: apps/depopulse
+        run: |
+          flutter config --no-analytics
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build apk --debug --target-platform android-arm64,android-x64
+      - name: Prepare disposable emulator
+        run: |
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
+          echo no | avdmanager create avd --name depopulse-ci --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 --force
+          "$ANDROID_HOME/emulator/emulator" -avd depopulse-ci -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+      - name: Exercise installed Android application
+        run: python3 scripts/ci/android_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: depopulse-android-native-preview
+          path: |
+            android-preview/
+            ${{ runner.temp }}/emulator.log
+          if-no-files-found: warn
+          retention-days: 14

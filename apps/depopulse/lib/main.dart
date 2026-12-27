@@ -202,6 +202,107 @@ class _HomeState extends State<Home> {
     if (d.year >= 2025 && d.year <= 2098) setState(() => selected = d);
   }
 
+  Future<void> showDay(DateTime date) async {
+    setState(() => selected = date);
+    final end = date.add(const Duration(days: 1));
+    final entries = s.data.entries
+        .where((e) => e.start.isBefore(end) && e.end.isAfter(date))
+        .toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+    final mark = s.data.marks[dayKey(date)];
+    String detail(Entry e) =>
+        '${dayKey(e.start)} ${clock(e.start)} → ${dayKey(e.end)} ${clock(e.end)}\n${e.planned ? 'План' : 'Факт'}';
+    final Object? choice;
+    if (isIOS) {
+      choice = await showCupertinoModalPopup<Object>(
+        context: context,
+        builder: (c) => CupertinoActionSheet(
+          title: Text('Смены · ${dayKey(date)}'),
+          message: Text([
+            if (mark != null) mark,
+            if (entries.isEmpty) 'На этот день смен нет.',
+          ].join('\n')),
+          actions: [
+            for (final e in entries)
+              CupertinoActionSheetAction(
+                onPressed: () => Navigator.pop(c, e),
+                child: Text('${e.kind}\n${detail(e)}'),
+              ),
+            if (s.loadError == null)
+              CupertinoActionSheetAction(
+                onPressed: () => Navigator.pop(c, 'add'),
+                child: const Text('Добавить смену'),
+              ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Закрыть'),
+          ),
+        ),
+      );
+    } else {
+      choice = await showModalBottomSheet<Object>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (c) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(c).height * 0.8,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Смены · ${dayKey(date)}',
+                      style: Theme.of(c).textTheme.titleLarge),
+                  const SizedBox(height: 12),
+                  if (mark != null) Text(mark),
+                  if (entries.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Text('На этот день смен нет.'),
+                    ),
+                  for (final e in entries)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(e.planned
+                          ? Icons.schedule
+                          : Icons.check_circle_outline),
+                      title: Text(e.kind),
+                      subtitle: Text(detail(e)),
+                      isThreeLine: true,
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.pop(c, e),
+                    ),
+                  if (s.loadError == null)
+                    FilledButton.icon(
+                      onPressed: () => Navigator.pop(c, 'add'),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Добавить смену'),
+                    ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(c),
+                    child: const Text('Закрыть'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (!mounted) return;
+    if (choice is Entry) {
+      await push(context,
+          EntryEditor(schedule: s, day: choice.start, entry: choice));
+    } else if (choice == 'add') {
+      await add();
+    }
+  }
+
   Future<void> add() async {
     final items = [
       'Дневная · 08:00–20:00',
@@ -455,7 +556,7 @@ class _HomeState extends State<Home> {
           ),
         LayoutBuilder(
           builder: (c, constraints) {
-            final width = math.max(350.0, constraints.maxWidth);
+            final width = math.max(342.0, constraints.maxWidth);
             return SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: SizedBox(
@@ -491,7 +592,7 @@ class _HomeState extends State<Home> {
                       itemCount: cells,
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 7,
-                        crossAxisSpacing: 2,
+                        crossAxisSpacing: 1,
                         mainAxisSpacing: 3,
                         mainAxisExtent: 86 + math.max(0, scale - 1) * 65,
                       ),
@@ -542,7 +643,7 @@ class _HomeState extends State<Home> {
                               ),
                               clipBehavior: Clip.antiAlias,
                               child: InkWell(
-                                onTap: () => setState(() => selected = date),
+                                onTap: () => showDay(date),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 2,
@@ -624,9 +725,12 @@ class _HomeState extends State<Home> {
         if (profile == null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: TextButton(
-              onPressed: () => setState(() => tab = 2),
-              child: const Text('Указать тариф и норму месяца'),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => setState(() => tab = 2),
+                child: const Text('Тариф и норма'),
+              ),
             ),
           ),
         const Divider(height: 28),
@@ -1571,3 +1675,4 @@ class _ProfileEditorState extends State<ProfileEditor> {
     ),
   );
 }
+

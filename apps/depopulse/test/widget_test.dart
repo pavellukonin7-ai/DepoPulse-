@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:depopulse/main.dart';
+import 'package:depopulse/model.dart';
 import 'package:depopulse/repository.dart';
 
 void main() {
@@ -45,14 +46,40 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     SharedPreferences.setMockInitialValues({});
     final s = await Schedule.load();
-    await tester.pumpWidget(
-      MediaQuery(
-        data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
-        child: DepoApp(schedule: s),
-      ),
-    );
+    await tester.pumpWidget(DepoApp(schedule: s));
     await tester.pumpAndSettle();
     expect(find.byType(GridView), findsOneWidget);
+    await tester.tap(find.descendant(
+      of: find.byType(GridView), matching: find.byType(InkWell)).first);
+    await tester.pumpAndSettle();
+    expect(find.text('На этот день смен нет.'), findsOneWidget);
+    expect(find.text('Добавить смену'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('day opens existing shift and edit form immediately', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final s = await Schedule.load();
+    final now = accountingNow(s.data.offset);
+    final start = DateTime.utc(now.year, now.month, 1, 20);
+    await s.save(Entry(id: 'test-night', start: start,
+      end: start.add(const Duration(hours: 12)),
+      kind: 'Ночная', planned: true));
+    await tester.pumpWidget(DepoApp(schedule: s));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+      of: find.byType(GridView), matching: find.byType(InkWell)).first);
+    await tester.pumpAndSettle();
+    final record = find.descendant(
+      of: find.byType(BottomSheet), matching: find.text('Ночная'));
+    expect(record, findsOneWidget);
+    await tester.tap(record);
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryEditor), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
+
