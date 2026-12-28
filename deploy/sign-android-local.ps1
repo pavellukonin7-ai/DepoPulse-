@@ -51,7 +51,7 @@ foreach ($sid in @([Security.Principal.WindowsIdentity]::GetCurrent().User, [Sec
         $inheritance, [Security.AccessControl.PropagationFlags]::None, [Security.AccessControl.AccessControlType]::Allow)
     $security.AddAccessRule($rule)
 }
-Set-Acl -LiteralPath $privateDirectory -AclObject $security
+[IO.Directory]::SetAccessControl($privateDirectory, $security)
 $previousPassword = [Environment]::GetEnvironmentVariable('DEPOPULSE_SIGN_PASSWORD', 'Process')
 $created = $false
 try {
