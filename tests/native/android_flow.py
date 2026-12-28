@@ -14,7 +14,7 @@ from fixture import make
 OUT = pathlib.Path('android-acceptance')
 OUT.mkdir(exist_ok=True)
 APP = 'ru.logicpulse.depopulse'
-APK = pathlib.Path('prebuilt/android/app-debug.apk')
+APK = pathlib.Path(os.environ.get('DEPOPULSE_APK', 'prebuilt/android/app-debug.apk'))
 MONTH = next(iter(make()['profiles']))
 DAY = MONTH + '-10'
 
@@ -43,7 +43,7 @@ def bounds(node):
 def find(label, pattern=False):
     candidates = []
     for node in nodes():
-        values = [node.get('text', ''), node.get('content-desc', '')]
+        values = [node.get('text', ''), node.get('content-desc', ''), node.get('resource-id', '')]
         matched = any(re.search(label, v) if pattern else label in v for v in values)
         rectangle = bounds(node)
         if matched and rectangle:
@@ -89,25 +89,25 @@ def require(label):
 
 
 def fill(label, value):
+    identifier = {
+        'Депо': 'depot', 'Должность': 'role', 'Часовая ставка · ₽/ч': 'rate',
+        'Норма этого месяца · ч': 'norm', 'Тип работы': 'kind',
+        'Неоплачиваемые перерывы · ЧЧ:ММ-ЧЧ:ММ': 'breaks',
+        'Заметка · необязательно': 'note',
+    }[label]
     for _ in range(8):
-        rectangle = find(label)
+        rectangle = find('depopulse-field-' + identifier)
         if rectangle:
-            edits = []
-            for node in nodes():
-                box = bounds(node)
-                if box and 'EditText' in node.get('class', '') and box[1] >= rectangle[3] - 4:
-                    edits.append((box[1], box))
-            if edits:
-                tap_at(min(edits)[1])
-                adb('shell', 'input', 'keyevent', '123')
-                adb('shell', 'input', 'keyevent', *(['67'] * 64))
-                adb('shell', 'input', 'text', value.replace(' ', '%s'))
+            tap_at(rectangle)
+            adb('shell', 'input', 'keyevent', '123')
+            adb('shell', 'input', 'keyevent', *(['67'] * 64))
+            adb('shell', 'input', 'text', value.replace(' ', '%s'))
+            time.sleep(0.4)
+            if re.search(r'(?:mInputShown|isInputViewShown)=true',
+                         adb('shell', 'dumpsys', 'input_method')):
+                adb('shell', 'input', 'keyevent', '4')
                 time.sleep(0.4)
-                if re.search(r'(?:mInputShown|isInputViewShown)=true',
-                             adb('shell', 'dumpsys', 'input_method')):
-                    adb('shell', 'input', 'keyevent', '4')
-                    time.sleep(0.4)
-                return
+            return
         scroll()
     raise AssertionError('Editable field missing: ' + label)
 

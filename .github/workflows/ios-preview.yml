@@ -1,61 +1,109 @@
-name: iPhone simulator preview
+name: iPhone candidate and native acceptance
 on:
   push:
     branches: [feature/calendar-mobile-v0.2]
-    paths: ['apps/depopulse/**', 'scripts/ci/**', '.github/workflows/ios-preview.yml']
+    paths: ['apps/depopulse/**', 'scripts/ci/**', 'tests/native/ios/**', 'tests/native/fixture.py', '.github/workflows/ios-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ios-preview-${{ github.ref }}
+  group: native-ios-acceptance-${{ github.ref }}
   cancel-in-progress: true
+env:
+  APP_SOURCE_COMMIT: ${{ github.sha }}
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+  DART_SUPPRESS_ANALYTICS: 'true'
+  NO_GCE_CHECK: 'true'
+  AWS_EC2_METADATA_DISABLED: 'true'
+  GCE_METADATA_DISABLED: 'true'
+  HOMEBREW_NO_ANALYTICS: '1'
+  HOMEBREW_NO_AUTO_UPDATE: '1'
 jobs:
   ios:
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: Blackhole cloud metadata on this disposable Mac
+        run: sudo route -n add -host 169.254.169.254 127.0.0.1 -blackhole
+      - name: Check offline bootstrap
+        run: python3 -m unittest discover -s tests/build -v
       - name: Install verified Flutter SDK
         run: python3 scripts/ci/install_flutter.py
-      - name: Resolve and test
+      - name: Cache pinned public packages and isolate dependency resolution
+        run: |
+          export FLUTTER_ROOT="$(dirname "$(dirname "$(command -v flutter)")")"
+          export PUB_CACHE="$RUNNER_TEMP/depopulse-pub-cache"
+          printf '%s\n' "FLUTTER_ROOT=$FLUTTER_ROOT" "PUB_CACHE=$PUB_CACHE" >> "$GITHUB_ENV"
+          python3 scripts/ci/seed_pub_cache.py --cache "$PUB_CACHE" apps/depopulse/pubspec.lock "$FLUTTER_ROOT/packages/flutter_tools/pubspec.lock"
+          flutter --suppress-analytics precache --ios
+          cd apps/depopulse
+          python3 ../../scripts/ci/offline_pub.py "$FLUTTER_ROOT/bin/flutter"
+      - name: Resolve-free analysis and tests
         working-directory: apps/depopulse
         run: |
-          flutter config --no-analytics
-          flutter pub get
-          flutter analyze
-          flutter test
+          flutter --suppress-analytics analyze --no-pub
+          flutter --suppress-analytics test --no-pub
       - name: Build iPhone Simulator application
         working-directory: apps/depopulse
-        run: flutter build ios --simulator --debug
-      - name: Capture actual iPhone Simulator
+        run: flutter --suppress-analytics build ios --simulator --debug --no-pub
+      - name: Prepare native Simulator acceptance
         run: |
-          mkdir -p ios-preview
+          brew list --versions xcodegen || brew install xcodegen
+          python3 tests/native/fixture.py tests/native/ios
+          mkdir -p ios-acceptance ios-preview
           python3 - <<'PY'
-          import subprocess,json,os,time,pathlib
+          import json,subprocess,pathlib,os,time
           data=json.loads(subprocess.check_output(['xcrun','simctl','list','devices','available','--json']))
-          devices=[d for k,v in sorted(data['devices'].items(),reverse=True) if 'iOS' in k for d in v if 'iPhone' in d['name']]
-          d=devices[0];uid=d['udid']
+          device=next(d for k,v in sorted(data['devices'].items(),reverse=True) if 'iOS' in k for d in v if 'iPhone' in d['name'])
+          uid=device['udid']
           subprocess.run(['xcrun','simctl','boot',uid],check=False)
           subprocess.run(['xcrun','simctl','bootstatus',uid,'-b'],check=True)
           subprocess.run(['xcrun','simctl','install',uid,'apps/depopulse/build/ios/iphonesimulator/Runner.app'],check=True)
-          subprocess.run(['xcrun','simctl','ui',uid,'appearance','light'],check=True)
-          subprocess.run(['xcrun','simctl','launch',uid,'ru.logicpulse.depopulse'],check=True)
-          time.sleep(8)
-          subprocess.run(['xcrun','simctl','io',uid,'screenshot','ios-preview/iphone-light.png'],check=True)
-          subprocess.run(['xcrun','simctl','ui',uid,'appearance','dark'],check=True)
-          time.sleep(3)
-          subprocess.run(['xcrun','simctl','io',uid,'screenshot','ios-preview/iphone-dark.png'],check=True)
+          for mode in ('light','dark'):
+              subprocess.run(['xcrun','simctl','ui',uid,'appearance',mode],check=True)
+              subprocess.run(['xcrun','simctl','launch',uid,'ru.logicpulse.depopulse'],check=True)
+              time.sleep(3)
+              subprocess.run(['xcrun','simctl','io',uid,'screenshot','ios-preview/iphone-'+mode+'.png'],check=True)
           subprocess.run(['xcrun','simctl','ui',uid,'content_size','accessibility-large'],check=True)
-          time.sleep(3)
-          subprocess.run(['xcrun','simctl','io',uid,'screenshot','ios-preview/iphone-dark-large.png'],check=True)
-          pathlib.Path('ios-preview/device.json').write_text(json.dumps({'device':d,'commit':os.environ['GITHUB_SHA'],'scope':'Simulator only; unsigned for physical iPhone'},indent=2))
+          time.sleep(2)
+          subprocess.run(['xcrun','simctl','io',uid,'screenshot','ios-preview/iphone-large.png'],check=True)
+          subprocess.run(['xcrun','simctl','ui',uid,'content_size','large'],check=True)
+          subprocess.run(['xcrun','simctl','ui',uid,'appearance','light'],check=True)
+          subprocess.run(['xcrun','simctl','terminate',uid,'ru.logicpulse.depopulse'],check=False)
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('DEPOPULSE_SIMULATOR='+uid+'\n')
+          record={'device':device,'app_source':os.environ['GITHUB_SHA'],'data':'Synthetic fixtures only'}
+          pathlib.Path('ios-acceptance/device.json').write_text(json.dumps(record,indent=2))
           PY
           ditto -c -k --sequesterRsrc --keepParent apps/depopulse/build/ios/iphonesimulator/Runner.app ios-preview/DepoPulse-Simulator.zip
+          xcodegen generate --spec tests/native/ios/project.yml
+      - name: Native XCUITest against this candidate
+        run: |
+          set -o pipefail
+          xcodebuild test -project tests/native/ios/DepoPulseNativeAcceptance.xcodeproj -scheme NativeAcceptance -destination "platform=iOS Simulator,id=$DEPOPULSE_SIMULATOR" -resultBundlePath "$GITHUB_WORKSPACE/ios-acceptance/Result.xcresult" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO 2>&1 | tee ios-acceptance/xcodebuild.log
+      - name: Build unsigned physical iPhone archive for the owner's signing
+        working-directory: apps/depopulse
+        run: |
+          flutter --suppress-analytics build ipa --release --no-codesign --no-pub
+          archive=$(find build/ios/archive -maxdepth 1 -name '*.xcarchive' -type d -print -quit)
+          test -n "$archive"
+          mkdir -p ../../ios-release
+          ditto -c -k --sequesterRsrc --keepParent "$archive" ../../ios-release/DepoPulse_0.2.1_iPhone_UNSIGNED_ARCHIVE.zip
+      - name: Export native screenshot attachments
+        if: always()
+        run: |
+          if [ -d ios-acceptance/Result.xcresult ]; then
+            xcrun xcresulttool export attachments --path ios-acceptance/Result.xcresult --output-path ios-acceptance/screens
+            xcrun xcresulttool get test-results summary --path ios-acceptance/Result.xcresult > ios-acceptance/summary.json
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: depopulse-iphone-simulator
-          path: ios-preview/
+          name: depopulse-iphone-candidate
+          path: |
+            ios-acceptance/
+            ios-preview/
+            ios-release/
           if-no-files-found: warn
           retention-days: 14
 

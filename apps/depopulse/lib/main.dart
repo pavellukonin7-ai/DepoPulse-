@@ -822,12 +822,14 @@ class FieldBox extends StatelessWidget {
   final TextEditingController controller;
   final bool number;
   final int lines;
+  final String? identifier;
   const FieldBox(
     this.label,
     this.controller, {
     super.key,
     this.number = false,
     this.lines = 1,
+    this.identifier,
   });
   @override
   Widget build(BuildContext c) => Padding(
@@ -837,29 +839,31 @@ class FieldBox extends StatelessWidget {
       children: [
         Text(label, style: Theme.of(c).textTheme.labelLarge),
         const SizedBox(height: 6),
-        if (isIOS)
-          CupertinoTextField(
-            controller: controller,
-            placeholder: label,
-            padding: const EdgeInsets.all(14),
-            maxLines: lines,
-            keyboardType: number
-                ? const TextInputType.numberWithOptions(decimal: true)
-                : TextInputType.text,
-            style: TextStyle(color: Theme.of(c).colorScheme.onSurface),
-          )
-        else
-          TextField(
-            controller: controller,
-            maxLines: lines,
-            decoration: InputDecoration(
-              border: const OutlineInputBorder(),
-              hintText: label,
-            ),
-            keyboardType: number
-                ? const TextInputType.numberWithOptions(decimal: true)
-                : TextInputType.text,
-          ),
+        Semantics(
+          identifier: identifier,
+          child: isIOS
+              ? CupertinoTextField(
+                  controller: controller,
+                  placeholder: label,
+                  padding: const EdgeInsets.all(14),
+                  maxLines: lines,
+                  keyboardType: number
+                      ? const TextInputType.numberWithOptions(decimal: true)
+                      : TextInputType.text,
+                  style: TextStyle(color: Theme.of(c).colorScheme.onSurface),
+                )
+              : TextField(
+                  controller: controller,
+                  maxLines: lines,
+                  decoration: InputDecoration(
+                    border: const OutlineInputBorder(),
+                    hintText: label,
+                  ),
+                  keyboardType: number
+                      ? const TextInputType.numberWithOptions(decimal: true)
+                      : TextInputType.text,
+                ),
+        ),
       ],
     ),
   );
@@ -1115,7 +1119,7 @@ class _EntryEditorState extends State<EntryEditor> {
                   }
                 },
         ),
-        FieldBox('Тип работы', kind),
+        FieldBox('Тип работы', kind, identifier: 'depopulse-field-kind'),
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Явка'),
@@ -1170,7 +1174,8 @@ class _EntryEditorState extends State<EntryEditor> {
           onChanged: saving ? null : (v) => setState(() => planned = v),
         ),
         const SizedBox(height: 20),
-        FieldBox('Неоплачиваемые перерывы · ЧЧ:ММ-ЧЧ:ММ', pause),
+        FieldBox('Неоплачиваемые перерывы · ЧЧ:ММ-ЧЧ:ММ', pause,
+          identifier: 'depopulse-field-breaks'),
         const Padding(
           padding: EdgeInsets.only(bottom: 16),
           child: Text(
@@ -1198,7 +1203,8 @@ class _EntryEditorState extends State<EntryEditor> {
           ],
         ),
         const SizedBox(height: 16),
-        FieldBox('Заметка · необязательно', note, lines: 3),
+        FieldBox('Заметка · необязательно', note, lines: 3,
+          identifier: 'depopulse-field-note'),
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
@@ -1520,7 +1526,7 @@ class SettingsPage extends StatelessWidget {
         ),
       const Divider(height: 32),
       const Text(
-        'DepoPulse 0.2.0\nЛичный учёт смен локомотивной бригады.\nУдаление приложения может удалить локальные данные. Сохраняйте резервные копии.',
+        'DepoPulse 0.2.1\nЛичный учёт смен локомотивной бригады.\nУдаление приложения может удалить локальные данные. Сохраняйте резервные копии.',
       ),
       const SizedBox(height: 30),
     ],
@@ -1634,11 +1640,13 @@ class _ProfileEditorState extends State<ProfileEditor> {
           FieldBox(
             labels[k]!,
             fields[k]!,
+            identifier: 'depopulse-field-$k',
             number: !['depot', 'role'].contains(k),
           ),
         FieldBox(
           'Единое время учёта · UTC+ (Москва — 3)',
           offset,
+          identifier: 'depopulse-field-offset',
           number: true,
         ),
         ExpansionTile(
@@ -1653,7 +1661,8 @@ class _ProfileEditorState extends State<ProfileEditor> {
               'min_rest',
               'max_shift',
             ])
-              FieldBox(labels[k]!, fields[k]!, number: true),
+              FieldBox(labels[k]!, fields[k]!, number: true,
+                identifier: 'depopulse-field-$k'),
             const Text(
               'НДФЛ: база до выбранного месяца. Пустое поле — неизвестна, для оценки принимается 0 ₽. Пороги отдыха — личные напоминания, полной проверки РТО нет.',
             ),
@@ -1665,7 +1674,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
           title: const Text('Особые праздничные даты'),
           children: [
             for (final k in ['extra_holidays', 'excluded_holidays'])
-              FieldBox(labels[k]!, fields[k]!),
+              FieldBox(labels[k]!, fields[k]!, identifier: 'depopulse-field-$k'),
             const Text(
               'Даты выбранного месяца через запятую: ГГГГ-ММ-ДД. Исключения имеют приоритет. Праздничные часы отпуска и больничного не начисляются.',
             ),

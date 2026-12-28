@@ -1,49 +1,63 @@
-name: Android build and emulator preview
+name: Android release candidate and native acceptance
 on:
   push:
     branches: [feature/calendar-mobile-v0.2]
-    paths: ['apps/depopulse/**', 'scripts/ci/**', '.github/workflows/android-smoke.yml']
+    paths: ['apps/depopulse/**', 'scripts/ci/**', 'tests/native/android_flow.py', 'tests/native/fixture.py', '.github/workflows/android-smoke.yml']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: android-preview-${{ github.ref }}
+  group: native-android-acceptance-${{ github.ref }}
   cancel-in-progress: true
 env:
+  APP_SOURCE_COMMIT: ${{ github.sha }}
   NO_GCE_CHECK: 'true'
   AWS_EC2_METADATA_DISABLED: 'true'
   GCE_METADATA_DISABLED: 'true'
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+  DART_SUPPRESS_ANALYTICS: 'true'
 jobs:
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: Deny cloud metadata access on the disposable runner
+        run: sudo iptables -I OUTPUT 1 -d 169.254.169.254/32 -j REJECT
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+      - name: Check offline bootstrap
+        run: python3 -m unittest discover -s tests/build -v
       - name: Install verified Flutter SDK
         run: python3 scripts/ci/install_flutter.py
-      - name: Analyze and test
+      - name: Cache pinned public packages and isolate dependency resolution
+        run: |
+          export FLUTTER_ROOT="$(dirname "$(dirname "$(command -v flutter)")")"
+          export PUB_CACHE="$RUNNER_TEMP/depopulse-pub-cache"
+          printf '%s\n' "FLUTTER_ROOT=$FLUTTER_ROOT" "PUB_CACHE=$PUB_CACHE" >> "$GITHUB_ENV"
+          python3 scripts/ci/seed_pub_cache.py --cache "$PUB_CACHE" apps/depopulse/pubspec.lock "$FLUTTER_ROOT/packages/flutter_tools/pubspec.lock"
+          flutter --suppress-analytics precache --android
+          cd apps/depopulse
+          python3 ../../scripts/ci/offline_pub.py "$FLUTTER_ROOT/bin/flutter"
+      - name: Analyze and test without dependency networking
         working-directory: apps/depopulse
         run: |
-          flutter config --no-analytics
-          flutter pub get
-          flutter analyze
-          flutter test
-      - name: Build Android APK
+          flutter --suppress-analytics analyze --no-pub
+          flutter --suppress-analytics test --no-pub
+      - name: Build release APK without resolving dependencies
         working-directory: apps/depopulse
-        run: flutter build apk --debug --target-platform android-arm64,android-x64
+        run: flutter --suppress-analytics build apk --release --no-pub --target-platform android-arm64,android-x64
       - uses: actions/upload-artifact@v4
         with:
-          name: depopulse-android-test-apk
-          path: apps/depopulse/build/app/outputs/flutter-apk/app-debug.apk
+          name: depopulse-android-release-candidate
+          path: apps/depopulse/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
       - name: Prepare disposable emulator
         run: |
-          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK path is missing}}"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is missing}}"
           sdkmanager_path=$(find "$sdk_root/cmdline-tools" -type f -path '*/bin/sdkmanager' -print -quit)
           test -n "$sdkmanager_path"
           export PATH="$(dirname "$sdkmanager_path"):$sdk_root/platform-tools:$sdk_root/emulator:$PATH"
@@ -52,22 +66,20 @@ jobs:
           export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           unset ANDROID_SDK_HOME
-          mkdir -p "$ANDROID_AVD_HOME"
+          mkdir -p "$ANDROID_AVD_HOME" android-acceptance
           printf '%s\n' "ANDROID_USER_HOME=$ANDROID_USER_HOME" "ANDROID_EMULATOR_HOME=$ANDROID_EMULATOR_HOME" "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
-          test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
           sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
-          echo no | avdmanager create avd --name depopulse-ci --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 --force --path "$ANDROID_AVD_HOME/depopulse-ci.avd"
-          "$sdk_root/emulator/emulator" -list-avds | python3 -c 'import sys; assert "depopulse-ci" in sys.stdin.read().splitlines(), "AVD registration failed"'
-          nohup "$sdk_root/emulator/emulator" -avd depopulse-ci -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-      - name: Exercise installed Android application
-        run: python3 scripts/ci/android_smoke.py
+          echo no | avdmanager create avd --name depopulse-acceptance --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 --force --path "$ANDROID_AVD_HOME/depopulse-acceptance.avd"
+          nohup "$sdk_root/emulator/emulator" -avd depopulse-acceptance -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > android-acceptance/emulator.log 2>&1 &
+      - name: Native acceptance of the actual release APK
+        env:
+          DEPOPULSE_APK: apps/depopulse/build/app/outputs/flutter-apk/app-release.apk
+        run: python3 tests/native/android_flow.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: depopulse-android-native-preview
-          path: |
-            android-preview/
-            ${{ runner.temp }}/emulator.log
+          name: depopulse-android-release-acceptance
+          path: android-acceptance/
           if-no-files-found: warn
           retention-days: 14

@@ -58,11 +58,15 @@ final class FlowTests: XCTestCase {
     }
 
     private func fill(_ label: String, _ value: String) throws {
+        let identifiers = ["Депо": "depot", "Должность": "role",
+            "Часовая ставка · ₽/ч": "rate", "Норма этого месяца · ч": "norm",
+            "Тип работы": "kind", "Неоплачиваемые перерывы · ЧЧ:ММ-ЧЧ:ММ": "breaks",
+            "Заметка · необязательно": "note"]
+        let identifier = "depopulse-field-" + identifiers[label]!
         for _ in 0..<9 {
-            if let title = find(label) {
-                let point = app.coordinate(withNormalizedOffset: .zero).withOffset(
-                    CGVector(dx: title.frame.midX, dy: title.frame.maxY + 27))
-                point.tap()
+            let input = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+            if input.exists && input.isHittable {
+                input.tap()
                 app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 64) + value)
                 Thread.sleep(forTimeInterval: 0.5)
                 return
