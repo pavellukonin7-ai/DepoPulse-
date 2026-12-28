@@ -1,11 +1,11 @@
 # Finish review status
 
-Disposition: **recapture**.
+Disposition: **recapture — iPhone 0.2.1 still pending; release signing incomplete**.
 
-28.12.2026: Telegram развёрнут; пользовательский снимок подтверждает ответ календаря. Серверный отчёт и хеши исходников проверены.
+28.12.2026: Android 0.2.1+3 release candidate from 7c607bc66d2b6b408ccc97962f19152a65793248 passed run 52320347497. Analyzer, 12 Flutter tests, three bootstrap security tests, and the complete native UI flow succeeded. The flow includes planned night creation, monthly profile, plan versus actual totals, editing with two unpaid breaks, payroll, process restart, native document import and undo, and the OS JSON share sheet. Exact result: tests/native/results/android-0.2.1.json.
 
-iPhone run 52135298889 успешно создал настоящий Simulator build и три снимка на iPhone 17 Pro: light, dark и accessibility-large. Снимки просмотрены. Обнаружены отсутствующие пиктограммы CupertinoIcons (пакет шрифта не включён) и тесная компоновка при очень крупном тексте. Использование уже включённых Material Icons, расширение сетки и ограничение масштаба компактного tab bar до 1.3 подготовлены в исходниках. Новые снимки после исправлений не получены. Сценарии добавления/редактирования на iPhone не проверены.
+Eight native Android screenshots are in the acceptance artifact. The editor, payroll, imported shift and OS share sheet were inspected. No clipped primary controls or broken navigation icons were found in those states. This is emulator evidence using synthetic data, not a physical-device claim or a complete large-text/theme audit of 0.2.1.
 
-Android run 52172309291: анализатор, 12 тестов и APK build успешны. Запуск эмулятора остановился с Unknown AVD name, до установки приложения. Подготовлено исправление общих каталогов AVD и проверка регистрации. Этот прогон не является native evidence приложения.
+iPhone run 52176802197 from e6c032e passed the basic Simulator launch and new light/dark/accessibility-large captures after icon and layout fixes. These captures were reviewed. They do not prove the full 0.2.1 edit/import flow. Source run 52323243344 with native XCUITest remains queued for macos-15; no 0.2.1 iPhone success is claimed.
 
-Для завершения нужны снимки и действия на установленном Android (light/dark/1.3, просмотр дня, сохранение и редактирование) и повторные iPhone Simulator captures после исправлений. APK compilation и widget-тесты не заменяют эти доказательства. Подписанного IPA для физического iPhone нет.
+Android still has a temporary CI debug certificate despite being a release AOT build. Permanent local-only signing is prepared and dry-run verified, but no permanent key has been created. There is no owner-signed IPA or confirmed physical iPhone installation. Keep the PR in draft. See RELEASE_0.2.md for exact candidate provenance and remaining gates.
