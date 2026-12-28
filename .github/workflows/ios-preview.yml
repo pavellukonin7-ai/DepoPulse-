@@ -20,7 +20,7 @@ env:
   HOMEBREW_NO_AUTO_UPDATE: '1'
 jobs:
   ios:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
