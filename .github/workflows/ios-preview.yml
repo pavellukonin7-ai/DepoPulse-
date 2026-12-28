@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: native-ios-acceptance-${{ github.ref }}
+  group: iphone-source-candidate-${{ github.ref }}
   cancel-in-progress: true
 env:
   APP_SOURCE_COMMIT: ${{ github.sha }}
