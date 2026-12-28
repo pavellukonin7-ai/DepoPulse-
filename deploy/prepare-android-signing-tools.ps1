@@ -3,12 +3,13 @@
 param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $directory = Join-Path $env:LOCALAPPDATA 'LogicPulse\DepoPulse\tools'
 [IO.Directory]::CreateDirectory($directory) | Out-Null
 $manifest = New-Object System.Xml.XmlDocument
 $manifest.XmlResolver = $null
-$manifest.LoadXml((Invoke-WebRequest -UseBasicParsing -Uri 'https://dl.google.com/android/repository/repository2-1.xml').Content)
+$manifest.LoadXml((Invoke-WebRequest -UseBasicParsing -TimeoutSec 40 -Uri 'https://dl.google.com/android/repository/repository2-1.xml').Content)
 $package = $manifest.SelectSingleNode('//*[local-name()="remotePackage" and @path="build-tools;36.0.0"]')
 if ($null -eq $package) { throw 'Official build-tools 36.0.0 metadata not found.' }
 $archive = $package.SelectSingleNode('./*[local-name()="archives"]/*[local-name()="archive"][*[local-name()="host-os"]="windows"]/*[local-name()="complete"]')
@@ -24,7 +25,12 @@ $expected = $checksum.InnerText.Trim()
 $zipPath = Join-Path $directory $name
 if (-not (Test-Path -LiteralPath $zipPath) -or
     (Get-FileHash -LiteralPath $zipPath -Algorithm $algorithm).Hash -ne $expected) {
-    Invoke-WebRequest -UseBasicParsing -Uri ('https://dl.google.com/android/repository/' + $name) -OutFile $zipPath
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        & curl.exe --fail --location --silent --show-error --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 180 --retry 1 --output $zipPath ('https://dl.google.com/android/repository/' + $name)
+        if ($LASTEXITCODE -ne 0) { throw 'Official SDK archive download failed.' }
+    } else {
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 180 -Uri ('https://dl.google.com/android/repository/' + $name) -OutFile $zipPath
+    }
 }
 if ((Get-FileHash -LiteralPath $zipPath -Algorithm $algorithm).Hash -ne $expected) { throw 'Official SDK archive checksum mismatch.' }
 $size = [int64]$archive.SelectSingleNode('./*[local-name()="size"]').InnerText
