@@ -16,11 +16,17 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Add-Type -AssemblyName System.Security
+function Get-FileDigest([string]$Path) {
+    $hasher = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($Path)
+    try { return ([BitConverter]::ToString($hasher.ComputeHash($stream))).Replace('-','').ToLowerInvariant() }
+    finally { $stream.Dispose(); $hasher.Dispose() }
+}
 
 if (-not (Test-Path -LiteralPath $InputApk -PathType Leaf)) { throw 'Input APK is missing.' }
 if (-not (Test-Path -LiteralPath $ApkSignerJar -PathType Leaf)) { throw 'Verified apksigner.jar is missing.' }
-if ((Get-FileHash -LiteralPath $InputApk -Algorithm SHA256).Hash -ne $ExpectedSha256) { throw 'APK checksum mismatch.' }
-if ((Get-FileHash -LiteralPath $ApkSignerJar -Algorithm SHA256).Hash -ne $ExpectedSignerSha256) { throw 'Signing tool checksum mismatch.' }
+if ((Get-FileDigest $InputApk) -ne $ExpectedSha256) { throw 'APK checksum mismatch.' }
+if ((Get-FileDigest $ApkSignerJar) -ne $ExpectedSignerSha256) { throw 'Signing tool checksum mismatch.' }
 if ([IO.Path]::GetExtension($OutputApk) -ne '.apk') { throw 'Output must be an APK.' }
 if (Test-Path -LiteralPath $OutputApk) { throw 'Output already exists; choose a new versioned filename.' }
 $java = (Get-Command java.exe -ErrorAction Stop).Source
@@ -76,7 +82,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'APK signing failed.' }
     & $java -jar $ApkSignerJar verify --verbose --print-certs $OutputApk
     if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed.' }
-    $hash = (Get-FileHash -LiteralPath $OutputApk -Algorithm SHA256).Hash.ToLowerInvariant()
+    $hash = Get-FileDigest $OutputApk
     [IO.File]::WriteAllText($OutputApk + '.sha256', $hash + "`n", [Text.Encoding]::ASCII)
     [pscustomobject]@{ apk = [IO.Path]::GetFullPath($OutputApk); sha256 = $hash;
         permanent_key_created = $created; private_key_exported = $false;
