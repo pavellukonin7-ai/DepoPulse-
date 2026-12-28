@@ -26,7 +26,7 @@ if (Test-Path -LiteralPath $OutputApk) { throw 'Output already exists; choose a 
 $java = (Get-Command java.exe -ErrorAction Stop).Source
 $keytool = (Get-Command keytool.exe -ErrorAction Stop).Source
 $privateDirectory = Join-Path $env:LOCALAPPDATA 'LogicPulse\DepoPulse\signing'
-$keyFile = Join-Path $privateDirectory 'depopulse-release.jks'
+$keyFile = Join-Path $privateDirectory 'depopulse-release.p12'
 $passwordFile = Join-Path $privateDirectory 'password.dpapi'
 if ((Test-Path -LiteralPath $keyFile) -xor (Test-Path -LiteralPath $passwordFile)) {
     throw 'Incomplete local key pair; refusing to overwrite or regenerate it.'
@@ -60,7 +60,7 @@ try {
         [Array]::Clear($plain, 0, $plain.Length)
         [IO.File]::WriteAllBytes($passwordFile, $protected)
         [Environment]::SetEnvironmentVariable('DEPOPULSE_SIGN_PASSWORD', $passwordText, 'Process')
-        & $keytool -genkeypair -keystore $keyFile -storetype JKS -alias depopulse -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=DepoPulse, O=LogicPulse' -storepass:env DEPOPULSE_SIGN_PASSWORD -keypass:env DEPOPULSE_SIGN_PASSWORD -noprompt
+        & $keytool -genkeypair -keystore $keyFile -storetype PKCS12 -alias depopulse -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=DepoPulse, O=LogicPulse' -storepass:env DEPOPULSE_SIGN_PASSWORD -keypass:env DEPOPULSE_SIGN_PASSWORD -noprompt
         if ($LASTEXITCODE -ne 0) { throw 'Local key creation failed. Do not remove any partial files without checking them.' }
         $created = $true
     } else {
@@ -72,7 +72,7 @@ try {
     }
     $parent = Split-Path -Parent ([IO.Path]::GetFullPath($OutputApk))
     [IO.Directory]::CreateDirectory($parent) | Out-Null
-    & $java -jar $ApkSignerJar sign --ks $keyFile --ks-type JKS --ks-key-alias depopulse --ks-pass env:DEPOPULSE_SIGN_PASSWORD --key-pass env:DEPOPULSE_SIGN_PASSWORD --out $OutputApk $InputApk
+    & $java -jar $ApkSignerJar sign --ks $keyFile --ks-type PKCS12 --ks-key-alias depopulse --ks-pass env:DEPOPULSE_SIGN_PASSWORD --key-pass env:DEPOPULSE_SIGN_PASSWORD --out $OutputApk $InputApk
     if ($LASTEXITCODE -ne 0) { throw 'APK signing failed.' }
     & $java -jar $ApkSignerJar verify --verbose --print-certs $OutputApk
     if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed.' }

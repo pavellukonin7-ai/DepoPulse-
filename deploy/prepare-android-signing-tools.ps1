@@ -34,9 +34,9 @@ $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
     $entries = @($zip.Entries | Where-Object { $_.FullName -match '^[^/]+/lib/apksigner\.jar$' })
     if ($entries.Count -ne 1 -or $entries[0].Length -gt 32MB) { throw 'Unexpected apksigner archive contents.' }
-    $input = $entries[0].Open()
-    $output = [IO.File]::Open($jar, [IO.FileMode]::Create, [IO.FileAccess]::Write)
-    try { $input.CopyTo($output) } finally { $input.Dispose(); $output.Dispose() }
+    $archiveStream = $entries[0].Open()
+    $jarStream = [IO.File]::Open($jar, [IO.FileMode]::Create, [IO.FileAccess]::Write)
+    try { $archiveStream.CopyTo($jarStream) } finally { $archiveStream.Dispose(); $jarStream.Dispose() }
 } finally { $zip.Dispose() }
 $java = (Get-Command java.exe -ErrorAction Stop).Source
 & $java -jar $jar --version
