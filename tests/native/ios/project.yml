@@ -1,0 +1,47 @@
+name: DepoPulseNativeAcceptance
+options:
+  deploymentTarget:
+    iOS: '15.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    CODE_SIGNING_ALLOWED: NO
+    TARGETED_DEVICE_FAMILY: '1'
+targets:
+  FixtureHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: HostApp.swift
+      - path: fixture.json
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.logicpulse.depopulse.nativefixtures
+    info:
+      path: FixtureHost-Info.plist
+      properties:
+        CFBundleDisplayName: DepoPulse Test Files
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+  FlowTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [FlowTests.swift]
+    dependencies:
+      - target: FixtureHost
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.logicpulse.depopulse.nativeflows
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: FixtureHost
+schemes:
+  NativeAcceptance:
+    build:
+      targets:
+        FixtureHost: all
+        FlowTests: [test]
+    test:
+      targets: [FlowTests]

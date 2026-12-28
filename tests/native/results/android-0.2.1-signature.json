@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-28",
+  "tested_source": "7c607bc66d2b6b408ccc97962f19152a65793248",
+  "tested_apk_sha256": "20b64f0486f5f45bdd268275fd2ee3b35b6ab0f90f1e2a510c763b534abd8157",
+  "signed_filename": "DepoPulse_0.2.1_Android.apk",
+  "signed_apk_sha256": "aaf4d5a59eb2fa0326b48997ad1d78d2836f87e8297042c4621775a2b255a3e1",
+  "signed_size_bytes": 38187055,
+  "certificate_sha256": "1a5f0db4f047c472895996fb5c4b3a44d77836183d6b7b15f9787baf8065a312",
+  "verification": "apksigner verify --verbose --print-certs passed on owner laptop",
+  "signature_schemes": [
+    "v2",
+    "v3"
+  ],
+  "application_entries_unchanged": 307,
+  "application_content_comparison": "All ZIP entries outside META-INF match tested APK byte-for-byte",
+  "private_key_exported": false,
+  "private_key_storage": "Owner laptop only; password protected by Windows DPAPI CurrentUser",
+  "physical_android_installation_verified": false
+}

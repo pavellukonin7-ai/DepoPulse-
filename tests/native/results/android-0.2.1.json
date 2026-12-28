@@ -1,0 +1,15 @@
+{
+  "app_source": "7c607bc66d2b6b408ccc97962f19152a65793248",
+  "test_source": "7c607bc66d2b6b408ccc97962f19152a65793248",
+  "apk_sha256": "20b64f0486f5f45bdd268275fd2ee3b35b6ab0f90f1e2a510c763b534abd8157",
+  "device": "sdk_gphone64_x86_64",
+  "data": "Synthetic fixture on a disposable emulator only",
+  "completed": [
+    "create planned night",
+    "monthly profile and plan excluded from actual",
+    "edit to actual with two unpaid breaks and payroll",
+    "persistence after process restart",
+    "OS file picker JSON import and undo",
+    "JSON export opens native share sheet"
+  ]
+}

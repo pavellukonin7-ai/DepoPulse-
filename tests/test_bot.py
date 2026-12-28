@@ -188,3 +188,71 @@ async def test_navigation_during_profile_and_new_month_requires_setup(app):
 
 def test_help_under_telegram_limit():
     assert len(HELP) <= 4096
+
+
+
+async def test_calendar_template_preview_then_save_once(app):
+    h, store = app
+    await store.save_profile(1, "2026-01", 3, Settings(rate="350", norm="168"))
+    await h.send("Календарь")
+    assert "Выберите день" in h.text
+    await h.click("day:2026-01-09")
+    await h.click("tpl:2026-01-09:night")
+    await h.click("quick:plan")
+    assert "Проверьте часы" in h.text
+    assert not await store.shifts(1)
+    await h.click("quick:save")
+    shifts = await store.shifts(1)
+    assert len(shifts) == 1
+    assert shifts[0].planned
+    assert shifts[0].start.hour == 20 and shifts[0].end.hour == 8
+    await h.click("quick:save")
+    assert len(await store.shifts(1)) == 1
+    assert "Выбор устарел" in h.text
+
+
+async def test_calendar_custom_time_and_future_actual_rejected(app):
+    h, store = app
+    await store.save_profile(1, "2026-01", 3, Settings(rate="350", norm="168"))
+    await h.click("tpl:2026-01-09:custom")
+    await h.click("quick:fact")
+    await h.send("04:30 - 16:15 | Поездная работа")
+    shifts = await store.shifts(1)
+    assert len(shifts) == 1
+    assert shifts[0].start == datetime(2026, 1, 9, 4, 30)
+    await store.save_profile(1, "2098-01", 3, Settings(rate="350", norm="168"))
+    await h.click("tpl:2098-01-09:day")
+    await h.click("quick:fact")
+    await h.click("quick:save")
+    assert len(await store.shifts(1)) == 1
+    assert "ещё не завершена" in h.text
+
+
+async def test_calendar_navigation_does_not_change_profile(app):
+    h, store = app
+    await store.save_profile(1, "2026-01", 3, Settings(rate="350", norm="168"))
+    await h.click("cal:2026-02")
+    assert (await store.user(1))["active_month"] == "2026-01"
+    await h.click("day:2026-02-01")
+    assert "Смен пока нет" in h.text
+
+
+async def test_backup_exports_only_owner_all_months_and_preserves_breaks(app):
+    import json
+
+    from depopulse.domain import parse_shift
+
+    h, store = app
+    await store.save_profile(1, "2026-01", 3, Settings(rate="350", norm="168", extra_holidays=["2026-01-09"]))
+    await store.save_profile(1, "2026-02", 3, Settings(rate="360", norm="152"))
+    await store.save_profile(2, "2026-01", 5, Settings(rate="900", norm="100"))
+    await store.add(1, parse_shift("09.01.2026 20:00 - 08:00 | Ночная | перерыв 23:00-23:15 | перерыв 04:00-04:15", 2026))
+    await store.add(2, parse_shift("09.01.2026 08:00 - 12:00", 2026))
+    await h.send("/backup")
+    doc = next(c.document for c in h.session.calls if isinstance(c, SendDocument))
+    data = json.loads(doc.data)
+    assert data["format"] == "depopulse" and data["version"] == 2
+    assert set(data["profiles"]) == {"2026-01", "2026-02"}
+    assert data["profiles"]["2026-01"]["extra_holidays"] == ["2026-01-09"]
+    assert len(data["entries"]) == 1 and len(data["entries"][0]["breaks"]) == 2
+    assert data["offset"] == 3

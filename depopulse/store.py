@@ -85,6 +85,10 @@ class Store:
                 await self.db.rollback()
                 raise
 
+    async def profiles(self, uid: int) -> dict:
+        async with self.db.execute("SELECT month,payload FROM settings WHERE user_id=? ORDER BY month", (uid,)) as cur:
+            return {r[0]: json.loads(r[1]) for r in await cur.fetchall()}
+
     async def select_month(self, uid: int, month: str):
         month_bounds(month)
         async with self.lock:
