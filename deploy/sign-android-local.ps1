@@ -1,9 +1,9 @@
 #requires -Version 5.1
-<#!
+<#
 Signs an APK with a permanent key that stays on the owner's Windows laptop.
 This script has no upload/export operation for the keystore or its password.
 Use -WhatIf to review the intended operation. Key creation requires -InitializeKey.
-#!>
+#>
 [CmdletBinding(SupportsShouldProcess=$true)]
 param(
     [Parameter(Mandatory=$true)][string]$InputApk,
