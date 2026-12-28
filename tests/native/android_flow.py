@@ -49,8 +49,11 @@ def find(label, pattern=False):
         if matched and rectangle:
             exact = any(v == label for v in values)
             area = (rectangle[2] - rectangle[0]) * (rectangle[3] - rectangle[1])
-            candidates.append((not exact, area, rectangle))
-    return min(candidates)[2] if candidates else None
+            # The sheet's drag handle also exposes "Close" to accessibility.
+            # For this label choose the visible footer button, not the handle.
+            footer = -rectangle[1] if label == 'Закрыть' else 0
+            candidates.append((not exact, footer, area, rectangle))
+    return min(candidates)[3] if candidates else None
 
 
 def tap_at(rectangle):
