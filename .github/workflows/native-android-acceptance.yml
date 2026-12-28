@@ -1,0 +1,62 @@
+name: Android native acceptance of verified APK
+on:
+  push:
+    branches: [feature/calendar-mobile-v0.2]
+    paths: ['tests/native/android_flow.py', 'tests/native/fixture.py', '.github/workflows/native-android-acceptance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-android-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  APP_SOURCE_COMMIT: e6c032e987c737e7f6e086635f9e3e7aa0025670
+  NO_GCE_CHECK: 'true'
+  AWS_EC2_METADATA_DISABLED: 'true'
+  GCE_METADATA_DISABLED: 'true'
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deny cloud metadata access on this disposable runner
+        run: sudo iptables -I OUTPUT 1 -d 169.254.169.254/32 -j REJECT
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: depopulse-android-test-apk
+          run-id: 52176802211
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: prebuilt/android
+      - name: Prepare disposable emulator, without Flutter or Dart
+        run: |
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is missing}}"
+          sdkmanager_path=$(find "$sdk_root/cmdline-tools" -type f -path '*/bin/sdkmanager' -print -quit)
+          test -n "$sdkmanager_path"
+          export PATH="$(dirname "$sdkmanager_path"):$sdk_root/platform-tools:$sdk_root/emulator:$PATH"
+          printf '%s\n' "$(dirname "$sdkmanager_path")" "$sdk_root/platform-tools" "$sdk_root/emulator" >> "$GITHUB_PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/depopulse-android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf '%s\n' "ANDROID_USER_HOME=$ANDROID_USER_HOME" "ANDROID_EMULATOR_HOME=$ANDROID_EMULATOR_HOME" "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          sudo chmod a+rw /dev/kvm
+          sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
+          echo no | avdmanager create avd --name depopulse-acceptance --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 --force --path "$ANDROID_AVD_HOME/depopulse-acceptance.avd"
+          mkdir -p android-acceptance
+          nohup "$sdk_root/emulator/emulator" -avd depopulse-acceptance -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > android-acceptance/emulator.log 2>&1 &
+      - name: Native user flows against the prebuilt APK
+        run: python3 tests/native/android_flow.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: depopulse-android-acceptance
+          path: android-acceptance/
+          if-no-files-found: warn
+          retention-days: 14
